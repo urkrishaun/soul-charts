@@ -54,6 +54,10 @@ export default function SettingsModal({ settings, setSettings, onClose, onReset 
             Reset
           </button>
         </div>
+        <p className="about">
+          Charts powered by TradingView Lightweight Charts™ (Apache-2.0). Coin logos from the open-source
+          cryptocurrency-icons set (CC0).
+        </p>
       </div>
     </div>
   );

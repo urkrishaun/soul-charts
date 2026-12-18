@@ -1,6 +1,6 @@
 'use client';
 import { forwardRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import Popover from './Popover';
 import SymbolPicker from './SymbolPicker';
 import SymbolBadge from './SymbolBadge';
@@ -12,6 +12,7 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
   const {
     index, pane, active, onActivate, watch, validate, onSymbol, onInterval,
     tool, setTool, magnet, locked, items, onAdd, theme, grid, tz, limit, onPrice, onStatus,
+    onMaximize, isMax, pseudo,
   } = props;
 
   const [hover, setHover] = useState(null);
@@ -25,62 +26,73 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
 
   return (
     <div
-      className={`pane ${active ? 'active' : ''}`}
+      className={`pane ${active ? 'active' : ''} ${pseudo ? 'pseudo-pane' : ''}`}
+      data-pane={index}
       style={{ gridArea: 'abcdef'[index] }}
       onPointerDownCapture={onActivate}
     >
-      <div className="pane-head">
-        <Popover
-          trigger={() => (
-            <button className="chip">
-              <SymbolBadge symbol={pane.symbol} size={26} />
-              <b>{pane.symbol}</b>
-              <ChevronDown size={14} />
-            </button>
-          )}
-        >
-          {(close) => <SymbolPicker watch={watch} validate={validate} onPick={onSymbol} close={close} />}
-        </Popover>
-        <Popover
-          trigger={() => (
-            <button className="chip">
-              <b>{pane.range ? pane.range : pane.interval}</b>
-              <ChevronDown size={14} />
-            </button>
-          )}
-        >
-          {(close) => (
-            <div className="menu-list tf-list">
-              <div className="menu-title">Timeframe</div>
-              {TFS.map((t) => (
-                <button
-                  key={t}
-                  className={`menu-item ${pane.interval === t && !pane.range ? 'sel' : ''}`}
-                  onClick={() => {
-                    onInterval(t);
-                    close();
-                  }}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          )}
-        </Popover>
-      </div>
+      <div className="pane-top">
+        <div className="pane-chips">
+          <Popover
+            trigger={() => (
+              <button className="chip">
+                <SymbolBadge symbol={pane.symbol} size={24} />
+                <b>{pane.symbol}</b>
+                <ChevronDown size={14} />
+              </button>
+            )}
+          >
+            {(close) => <SymbolPicker watch={watch} validate={validate} onPick={onSymbol} close={close} />}
+          </Popover>
+          <Popover
+            trigger={() => (
+              <button className="chip">
+                <b>{pane.range ? pane.range : pane.interval}</b>
+                <ChevronDown size={14} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <div className="menu-list tf-list">
+                <div className="menu-title">Timeframe</div>
+                {TFS.map((t) => (
+                  <button
+                    key={t}
+                    className={`menu-item ${pane.interval === t && !pane.range ? 'sel' : ''}`}
+                    onClick={() => {
+                      onInterval(t);
+                      close();
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Popover>
+        </div>
 
-      <div className="ohlc">
-        {c ? (
-          <>
-            <span><i>O</i> <em style={{ color: col }}>{fmt(c.open)}</em></span>
-            <span><i>H</i> <em style={{ color: col }}>{fmt(c.high)}</em></span>
-            <span><i>L</i> <em style={{ color: col }}>{fmt(c.low)}</em></span>
-            <span><i>C</i> <em style={{ color: col }}>{fmt(c.close)}</em></span>
-            <span style={{ color: col }}>{`${chg >= 0 ? '+' : ''}${fmt(chg)} (${fmtPct(pct)})`}</span>
-          </>
-        ) : (
-          <span className="muted">Loading…</span>
-        )}
+        <div className="ohlc">
+          {c ? (
+            <>
+              <span><i>O</i> <em style={{ color: col }}>{fmt(c.open)}</em></span>
+              <span><i>H</i> <em style={{ color: col }}>{fmt(c.high)}</em></span>
+              <span><i>L</i> <em style={{ color: col }}>{fmt(c.low)}</em></span>
+              <span><i>C</i> <em style={{ color: col }}>{fmt(c.close)}</em></span>
+              <span style={{ color: col }}>{`${chg >= 0 ? '+' : ''}${fmt(chg)} (${fmtPct(pct)})`}</span>
+            </>
+          ) : (
+            <span className="muted">Loading…</span>
+          )}
+        </div>
+
+        <button
+          className="icon-btn pane-max"
+          title={isMax ? 'Exit full screen' : 'Full screen this chart'}
+          onClick={onMaximize}
+        >
+          {isMax ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
       </div>
 
       <div className="pane-body">
@@ -92,7 +104,7 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
           fit={!!pane.range}
           chartType={pane.type}
           ind={pane.ind}
-          tool={active && !locked ? tool : 'cursor'}
+          tool={locked ? 'cursor' : tool}
           setTool={setTool}
           magnet={magnet}
           items={items}

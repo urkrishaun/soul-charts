@@ -22,9 +22,9 @@ export default function BottomBar({ live, range, onRange, balance, equity, pnl, 
       </div>
 
       <div className="status-right">
-        <span><span className="muted">Balance:</span> {fmtMoney(balance)}</span>
-        <span><span className="muted">Equity:</span> {fmtMoney(equity)}</span>
-        <span style={{ color: pnl >= 0 ? 'var(--up)' : 'var(--down)' }}>
+        <span className="opt"><span className="muted">Balance:</span> {fmtMoney(balance)}</span>
+        <span className="opt"><span className="muted">Equity:</span> {fmtMoney(equity)}</span>
+        <span className="pnl" style={{ color: pnl >= 0 ? 'var(--up)' : 'var(--down)' }}>
           P&amp;L: {pnl >= 0 ? '+' : ''}{fmtMoney(pnl)} ({pnl >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%)
         </span>
         <button className="icon-btn" title="Trading panel" onClick={onToggleDrawer}>

@@ -40,13 +40,13 @@ export default function TopNav({ ind, onToggleInd, onTemplate, onSettings, tz, s
       <nav className="pills">
         <button className="pill on">
           <BarChart3 size={16} />
-          Charts
+          <span className="lbl">Charts</span>
         </button>
         <Popover
           trigger={() => (
-            <button className="pill">
+            <button className="pill" title="Indicators">
               <TrendingUp size={16} />
-              Indicators
+              <span className="lbl">Indicators</span>
             </button>
           )}
         >
@@ -54,9 +54,9 @@ export default function TopNav({ ind, onToggleInd, onTemplate, onSettings, tz, s
         </Popover>
         <Popover
           trigger={() => (
-            <button className="pill">
+            <button className="pill" title="Templates">
               <Layers size={16} />
-              Templates
+              <span className="lbl">Templates</span>
             </button>
           )}
         >
@@ -78,9 +78,9 @@ export default function TopNav({ ind, onToggleInd, onTemplate, onSettings, tz, s
             </div>
           )}
         </Popover>
-        <button className="pill" onClick={onSettings}>
+        <button className="pill" title="Settings" onClick={onSettings}>
           <Settings size={16} />
-          Settings
+          <span className="lbl">Settings</span>
         </button>
       </nav>
 
@@ -89,10 +89,10 @@ export default function TopNav({ ind, onToggleInd, onTemplate, onSettings, tz, s
       <Popover
         align="right"
         trigger={() => (
-          <button className="pill">
+          <button className="pill" title="Chart time zone">
             <Clock size={16} />
-            {tzLabel}
-            <ChevronDown size={14} />
+            <span className="lbl">{tzLabel}</span>
+            <ChevronDown size={14} className="chev" />
           </button>
         )}
       >
@@ -117,7 +117,7 @@ export default function TopNav({ ind, onToggleInd, onTemplate, onSettings, tz, s
 
       <div className={`live ${live ? 'on' : ''}`}>
         <i />
-        {live ? 'Live' : 'Offline'}
+        <span className="lbl">{live ? 'Live' : 'Offline'}</span>
       </div>
       <div className="avatar">
         <User size={18} />

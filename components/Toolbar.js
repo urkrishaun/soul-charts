@@ -150,8 +150,8 @@ export default function Toolbar(props) {
         trigger={() => (
           <button className="tb-btn save">
             <Save size={15} />
-            Save
-            <ChevronDown size={14} />
+            <span className="lbl">Save</span>
+            <ChevronDown size={14} className="chev" />
           </button>
         )}
       >

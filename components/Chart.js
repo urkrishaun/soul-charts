@@ -25,6 +25,7 @@ const base = {
   },
   rightPriceScale: { borderColor: '#1a2242' },
   timeScale: { borderColor: '#1a2242', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+  handleScroll: { vertTouchDrag: false },
   autoSize: true,
 };
 
@@ -574,7 +575,12 @@ const Chart = forwardRef(function Chart(props, ref) {
         <canvas
           ref={canvas}
           className="abs"
-          style={{ pointerEvents: tool === 'cursor' ? 'none' : 'auto', cursor: 'crosshair' }}
+          style={{
+            pointerEvents: tool === 'cursor' ? 'none' : 'auto',
+            touchAction: tool === 'cursor' ? 'auto' : 'none',
+            cursor: 'crosshair',
+            zIndex: 10,
+          }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}

@@ -4,6 +4,7 @@ import TopNav from '../components/TopNav';
 import Toolbar from '../components/Toolbar';
 import LeftRail from '../components/LeftRail';
 import ChartPane from '../components/ChartPane';
+import FullscreenBar from '../components/FullscreenBar';
 import RightPanel from '../components/RightPanel';
 import BottomBar from '../components/BottomBar';
 import TradeDrawer from '../components/TradeDrawer';
@@ -35,7 +36,8 @@ export default function Page() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState('pos');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [isFull, setIsFull] = useState(false);
+  const [fs, setFs] = useState(null); // real full screen: null | 'all' | pane index
+  const [pseudo, setPseudo] = useState(null); // fallback full screen (e.g. iPhone Safari)
   const [qty, setQty] = useState('0.01');
   const [msg, setMsg] = useState('');
   const [ticks, setTicks] = useState({});
@@ -45,6 +47,7 @@ export default function Page() {
   const priceRef = useRef({});
   const redoRef = useRef([]);
   const paneRefs = useRef([]);
+  const panesRef = useRef(null);
 
   const layout = LAYOUTS.find((l) => l.id === layoutId) || LAYOUTS[1];
   const ai = Math.min(activeIdx, layout.n - 1);
@@ -52,6 +55,15 @@ export default function Page() {
   const apInd = ap.ind || DEFAULT_IND;
   const scheme = SCHEMES[settings.scheme] || SCHEMES.mint;
   const live = Object.values(liveMap).some((v) => v === 'ok');
+  const fsNow = pseudo !== null ? pseudo : fs;
+
+  // phones: start with a single chart and the side panel closed
+  useEffect(() => {
+    if (window.innerWidth <= 820) {
+      setShowRight(false);
+      if (!localStorage.getItem('cf:layout')) setLayoutId('1');
+    }
+  }, []);
 
   // throttle live prices into state
   useEffect(() => {
@@ -95,19 +107,54 @@ export default function Page() {
     };
   }, [symKey]);
 
-  // fullscreen + Esc
+  // full screen tracking + Esc
   useEffect(() => {
-    const onFs = () => setIsFull(!!document.fullscreenElement);
+    const onFs = () => {
+      const el = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!el) setFs(null);
+      else if (el === panesRef.current) setFs('all');
+      else if (el.dataset && el.dataset.pane != null) setFs(Number(el.dataset.pane));
+    };
     const onKey = (e) => {
-      if (e.key === 'Escape') setTool('cursor');
+      if (e.key === 'Escape') {
+        setTool('cursor');
+        setPseudo(null);
+      }
     };
     document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
     window.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
       window.removeEventListener('keydown', onKey);
     };
   }, []);
+
+  useEffect(() => {
+    if (locked) setTool('cursor');
+  }, [locked]);
+
+  const enterFs = (target) => {
+    const el = target === 'all' ? panesRef.current : document.querySelector(`[data-pane="${target}"]`);
+    if (!el) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      const res = req.call(el);
+      if (res && res.catch) res.catch(() => setPseudo(target));
+    } else {
+      setPseudo(target);
+    }
+  };
+  const exitFs = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    setPseudo(null);
+  };
+  const toggleFs = (target) => {
+    if (fsNow !== null) exitFs();
+    else enterFs(target);
+  };
 
   const validate = async (raw) => {
     const s = String(raw).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -124,8 +171,8 @@ export default function Page() {
   // pane helpers
   const updatePane = (i, patch) => setPanes((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const setSymbol = (sym) => updatePane(ai, { symbol: sym });
-  const changeInterval = (tf) =>
-    setPanes((ps) => ps.map((p, i) => (settings.syncTf || i === ai ? { ...p, interval: tf, range: null } : p)));
+  const setIntervalFor = (idx, tf) =>
+    setPanes((ps) => ps.map((p, i) => (settings.syncTf || i === idx ? { ...p, interval: tf, range: null } : p)));
   const changeRange = (r) => updatePane(ai, { range: r, interval: RANGES[r].tf });
   const changeType = (t) => updatePane(ai, { type: t });
   const toggleInd = (k) => updatePane(ai, { ind: { ...apInd, [k]: !apInd[k] } });
@@ -148,11 +195,6 @@ export default function Page() {
   };
   const clearDrawings = () => setDrawings((d) => ({ ...d, [ap.symbol]: [] }));
 
-  // toolbar actions
-  const toggleFull = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
-  };
   const shot = () => {
     const ref = paneRefs.current[ai];
     const c = ref && ref.screenshot();
@@ -238,10 +280,7 @@ export default function Page() {
         live={live}
       />
 
-      <div
-        className="workspace"
-        style={{ gridTemplateColumns: showRight ? '62px minmax(0,1fr) 300px' : '62px minmax(0,1fr)' }}
-      >
+      <div className={`workspace ${showRight ? '' : 'no-right'}`}>
         <LeftRail
           tool={tool}
           setTool={setTool}
@@ -262,7 +301,7 @@ export default function Page() {
             watch={watch}
             validate={validate}
             onSymbol={setSymbol}
-            onInterval={changeInterval}
+            onInterval={(tf) => setIntervalFor(ai, tf)}
             onType={changeType}
             onToggleInd={toggleInd}
             layout={layoutId}
@@ -274,8 +313,8 @@ export default function Page() {
             showRight={showRight}
             onToggleRight={() => setShowRight((s) => !s)}
             onShot={shot}
-            onFullscreen={toggleFull}
-            isFull={isFull}
+            onFullscreen={() => toggleFs('all')}
+            isFull={fsNow === 'all'}
             saved={saved}
             onSave={saveLayout}
             onLoad={loadLayout}
@@ -283,7 +322,8 @@ export default function Page() {
           />
 
           <div
-            className="panes"
+            ref={panesRef}
+            className={`panes ${layout.n === 1 ? 'solo' : ''} ${pseudo === 'all' ? 'pseudo' : ''}`}
             style={{ gridTemplateColumns: layout.cols, gridTemplateRows: layout.rows, gridTemplateAreas: areasOf(layout) }}
           >
             {panes.slice(0, layout.n).map((p, i) => (
@@ -299,11 +339,7 @@ export default function Page() {
                 watch={watch}
                 validate={validate}
                 onSymbol={(sym) => updatePane(i, { symbol: sym })}
-                onInterval={(tf) =>
-                  setPanes((ps) =>
-                    ps.map((q, j) => (settings.syncTf || j === i ? { ...q, interval: tf, range: null } : q))
-                  )
-                }
+                onInterval={(tf) => setIntervalFor(i, tf)}
                 tool={tool}
                 setTool={setTool}
                 magnet={magnet}
@@ -316,42 +352,48 @@ export default function Page() {
                 limit={p.range ? RANGES[p.range].limit : 500}
                 onPrice={(price) => onPrice(p.symbol, price)}
                 onStatus={(s) => setLiveMap((m) => (m[i] === s ? m : { ...m, [i]: s }))}
+                onMaximize={() => toggleFs(i)}
+                isMax={fsNow === i}
+                pseudo={pseudo === i}
               />
             ))}
+            <FullscreenBar tool={tool} setTool={setTool} onClear={clearDrawings} onExit={exitFs} />
           </div>
         </div>
 
-        {showRight && (
-          <RightPanel
-            watch={watch}
-            setWatch={setWatch}
-            ticks={ticks}
-            prices={prices}
-            symbol={ap.symbol}
-            onPick={setSymbol}
-            validate={validate}
-            theme={scheme}
-          />
-        )}
+        <RightPanel
+          open={showRight}
+          onClose={() => setShowRight(false)}
+          watch={watch}
+          setWatch={setWatch}
+          ticks={ticks}
+          prices={prices}
+          symbol={ap.symbol}
+          onPick={setSymbol}
+          validate={validate}
+          theme={scheme}
+        />
       </div>
 
-      {drawerOpen && (
-        <TradeDrawer
-          symbol={ap.symbol}
-          price={priceOf(ap.symbol)}
-          qty={qty}
-          setQty={setQty}
-          onTrade={placeOrder}
-          trades={trades}
-          priceOf={priceOf}
-          onClosePos={closePos}
-          notes={notes}
-          setNotes={setNotes}
-          tab={drawerTab}
-          setTab={setDrawerTab}
-          msg={msg}
-        />
-      )}
+      <div className={`drawer-wrap ${drawerOpen ? 'open' : ''}`}>
+        <div className="drawer-clip">
+          <TradeDrawer
+            symbol={ap.symbol}
+            price={priceOf(ap.symbol)}
+            qty={qty}
+            setQty={setQty}
+            onTrade={placeOrder}
+            trades={trades}
+            priceOf={priceOf}
+            onClosePos={closePos}
+            notes={notes}
+            setNotes={setNotes}
+            tab={drawerTab}
+            setTab={setDrawerTab}
+            msg={msg}
+          />
+        </div>
+      </div>
 
       <BottomBar
         live={live}
