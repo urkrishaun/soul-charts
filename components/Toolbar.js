@@ -9,17 +9,21 @@ import SymbolBadge from './SymbolBadge';
 import IndicatorsMenu from './IndicatorsMenu';
 import LayoutMenu from './LayoutMenu';
 import { TFS, TYPES } from '../lib/constants';
+import { describe } from '../lib/symbols';
+import { PROVIDERS } from '../lib/providers';
 
 const TYPE_ICON = { candles: CandlestickChart, bars: BarChart3, line: LineChart, area: Activity };
 
 export default function Toolbar(props) {
   const {
-    pane, watch, validate, onSymbol, onInterval, onType, onToggleInd,
+    pane, sources, onSymbol, onInterval, onType, onToggleInd,
     layout, onLayout, syncTf, onSync, onUndo, onRedo,
     showRight, onToggleRight, onShot, onFullscreen, isFull,
     saved, onSave, onLoad, onDelete,
   } = props;
   const TypeIcon = TYPE_ICON[pane.type] || CandlestickChart;
+  const meta = describe(pane.symbol);
+  const prov = PROVIDERS[meta.prov];
 
   return (
     <div className="toolbar">
@@ -28,12 +32,17 @@ export default function Toolbar(props) {
           <button className="tb-btn wide">
             <Search size={16} />
             <SymbolBadge symbol={pane.symbol} size={20} />
-            <b>{pane.symbol}</b>
+            <b>{meta.display}</b>
+            {prov && (
+              <span className="src-tag" style={{ color: prov.color, background: `${prov.color}22` }}>
+                {prov.short}
+              </span>
+            )}
             <ChevronDown size={14} />
           </button>
         )}
       >
-        {(close) => <SymbolPicker watch={watch} validate={validate} onPick={onSymbol} close={close} />}
+        {(close) => <SymbolPicker sources={sources} onPick={onSymbol} close={close} />}
       </Popover>
 
       <Popover

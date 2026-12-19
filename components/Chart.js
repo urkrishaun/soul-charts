@@ -2,8 +2,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createChart, CrosshairMode } from 'lightweight-charts';
 import { sma, ema, bollinger, rsi } from '../lib/indicators';
-import { API, WS } from '../lib/constants';
-import { fmt } from '../lib/format';
+import { providerOf } from '../lib/symbols';
+import { fmt, precisionFor } from '../lib/format';
 
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const AMBER = '#ffd166';
@@ -96,6 +96,8 @@ function makeMain(R, type) {
   if (!r.chart) return;
   const { up, down } = r.theme;
   if (r.main) r.chart.removeSeries(r.main);
+  const prec = r.prec || 2;
+  const pf = { type: 'price', precision: prec, minMove: 1 / 10 ** prec };
   let s;
   if (type === 'candles') {
     s = r.chart.addCandlestickSeries({
@@ -104,16 +106,18 @@ function makeMain(R, type) {
       borderVisible: false,
       wickUpColor: up,
       wickDownColor: down,
+      priceFormat: pf,
     });
   } else if (type === 'bars') {
-    s = r.chart.addBarSeries({ upColor: up, downColor: down });
+    s = r.chart.addBarSeries({ upColor: up, downColor: down, priceFormat: pf });
   } else if (type === 'line') {
-    s = r.chart.addLineSeries({ color: CYAN, lineWidth: 2 });
+    s = r.chart.addLineSeries({ color: CYAN, lineWidth: 2, priceFormat: pf });
   } else {
     s = r.chart.addAreaSeries({
       lineColor: CYAN,
       topColor: 'rgba(34,211,238,0.30)',
       bottomColor: 'rgba(34,211,238,0)',
+      priceFormat: pf,
     });
   }
   s.setData(shape(r.data, type));
@@ -286,6 +290,7 @@ const Chart = forwardRef(function Chart(props, ref) {
   const themeRef = useRef(theme);
   const magnetRef = useRef(magnet);
   const [status, setStatus] = useState('loading');
+  const [errMsg, setErrMsg] = useState('');
 
   typeRef.current = chartType;
   indRef.current = ind;
@@ -381,27 +386,26 @@ const Chart = forwardRef(function Chart(props, ref) {
     };
   }, []);
 
-  // load history + live stream
+  // load history + live stream from whichever provider owns this symbol
   useEffect(() => {
     let dead = false;
-    let ws;
-    let retry;
+    let stop = null;
+    const { p, native } = providerOf(symbol);
     report('loading');
-    fetch(`${API}/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`)
-      .then((r) => r.json())
-      .then((k) => {
+    setErrMsg('');
+    if (!p) {
+      setErrMsg('Unknown data source');
+      report('error');
+      return undefined;
+    }
+    p.candles(native, interval, limit)
+      .then((data) => {
         if (dead) return;
-        if (!Array.isArray(k) || !k.length) throw new Error('bad response');
+        if (!data.length) throw new Error('No data for this symbol and timeframe');
         const r = R.current;
         r.theme = themeRef.current;
-        r.data = k.map((x) => ({
-          time: x[0] / 1000,
-          open: +x[1],
-          high: +x[2],
-          low: +x[3],
-          close: +x[4],
-          volume: +x[5],
-        }));
+        r.data = data;
+        r.prec = precisionFor(data[data.length - 1].close);
         makeMain(R, typeRef.current);
         applyInd(R, indRef.current);
         const n = r.data.length;
@@ -412,16 +416,14 @@ const Chart = forwardRef(function Chart(props, ref) {
         if (cb.current.onBar) cb.current.onBar(lastBar);
         report('ok');
 
-        const connect = () => {
-          if (dead) return;
-          ws = new WebSocket(`${WS}/${symbol.toLowerCase()}@kline_${interval}`);
-          ws.onmessage = (e) => {
-            if (dead) return;
-            const k2 = JSON.parse(e.data).k;
+        stop = p.stream(
+          native,
+          interval,
+          (c, closed) => {
             const rr = R.current;
-            if (!k2 || !rr.main) return;
-            const c = { time: k2.t / 1000, open: +k2.o, high: +k2.h, low: +k2.l, close: +k2.c, volume: +k2.v };
+            if (dead || !rr.main) return;
             const last = rr.data[rr.data.length - 1];
+            if (last && c.time < last.time) return;
             if (last && last.time === c.time) rr.data[rr.data.length - 1] = c;
             else rr.data.push(c);
             rr.main.update(shape([c], typeRef.current)[0]);
@@ -432,23 +434,21 @@ const Chart = forwardRef(function Chart(props, ref) {
                 color: hexA(c.close >= c.open ? rr.theme.up : rr.theme.down, 0.35),
               });
             }
-            if (k2.x) applyInd(R, indRef.current);
+            if (closed) applyInd(R, indRef.current);
             if (cb.current.onPrice) cb.current.onPrice(c.close);
             if (cb.current.onBar) cb.current.onBar(c);
-          };
-          ws.onclose = () => {
-            if (!dead) retry = setTimeout(connect, 3000);
-          };
-        };
-        connect();
+          },
+          { seed: lastBar }
+        );
       })
-      .catch(() => {
-        if (!dead) report('error');
+      .catch((e) => {
+        if (dead) return;
+        setErrMsg(e && e.message ? e.message : 'Could not load data');
+        report('error');
       });
     return () => {
       dead = true;
-      clearTimeout(retry);
-      if (ws) ws.close();
+      if (stop) stop();
     };
   }, [symbol, interval, limit]);
 
@@ -586,7 +586,7 @@ const Chart = forwardRef(function Chart(props, ref) {
           onPointerUp={onUp}
         />
         {status !== 'ok' && (
-          <div className="status">{status === 'loading' ? 'Loading…' : 'Could not load data'}</div>
+          <div className="status">{status === 'loading' ? 'Loading…' : errMsg || 'Could not load data'}</div>
         )}
       </div>
       <div className="rsiwrap" style={{ display: ind.rsi ? 'block' : 'none' }}>

@@ -1,4 +1,5 @@
 'use client';
+import { describe } from '../lib/symbols';
 import { fmt, fmtMoney } from '../lib/format';
 
 export default function TradeDrawer({
@@ -19,7 +20,7 @@ export default function TradeDrawer({
         <div className="drawer-body">
           <div className="ticket">
             <div className="ticket-sym">
-              {symbol} <b>{fmt(price)}</b>
+              {describe(symbol).display} <b>{fmt(price)}</b>
             </div>
             <input value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Size (units)" />
             <div className="ticket-btns">
@@ -38,7 +39,7 @@ export default function TradeDrawer({
               const pnl = isFinite(px) ? (px - p.entry) * p.qty * (p.side === 'buy' ? 1 : -1) : 0;
               return (
                 <div key={p.id} className="trow">
-                  <span>{p.symbol}</span>
+                  <span>{describe(p.symbol).display}</span>
                   <span style={{ color: p.side === 'buy' ? 'var(--up)' : 'var(--down)' }}>{p.side.toUpperCase()}</span>
                   <span>{p.qty}</span>
                   <span>{fmt(p.entry)}</span>
@@ -60,7 +61,7 @@ export default function TradeDrawer({
             {trades.closed.length === 0 && <div className="muted pad">No closed trades yet</div>}
             {trades.closed.map((p) => (
               <div key={p.id} className="trow">
-                <span>{p.symbol}</span>
+                <span>{describe(p.symbol).display}</span>
                 <span>{p.side.toUpperCase()}</span>
                 <span>{p.qty}</span>
                 <span>{fmt(p.entry)} → {fmt(p.exit)}</span>

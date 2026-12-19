@@ -10,21 +10,30 @@ import BottomBar from '../components/BottomBar';
 import TradeDrawer from '../components/TradeDrawer';
 import SettingsModal from '../components/SettingsModal';
 import { useLocal } from '../lib/storage';
+import { fetchTickers, normId } from '../lib/symbols';
 import {
-  API, LAYOUTS, DEFAULT_WATCH, DEFAULT_PANES, DEFAULT_IND, RANGES, SCHEMES,
+  LAYOUTS, DEFAULT_WATCH, DEFAULT_PANES, DEFAULT_IND, RANGES, SCHEMES,
   START_BALANCE, makePane, areasOf,
 } from '../lib/constants';
 
 export default function Page() {
   // saved state
   const [layoutId, setLayoutId] = useLocal('cf:layout', '2v');
-  const [panes, setPanes] = useLocal('cf:panes', DEFAULT_PANES);
-  const [watch, setWatch] = useLocal('cf:watch', DEFAULT_WATCH);
-  const [drawings, setDrawings] = useLocal('cf:drawings:v2', {});
-  const [settings, setSettings] = useLocal('cf:settings', { scheme: 'mint', grid: true, syncTf: false, tz: 'local' });
-  const [trades, setTrades] = useLocal('cf:trades', { open: [], closed: [] });
+  // older saves used bare Binance symbols ("BTCUSDT"); these upgrade them to "BINANCE:BTCUSDT" on load
+  const fixPanes = (ps) => ps.map((p) => ({ ...p, symbol: normId(p.symbol) }));
+  const [panes, setPanes] = useLocal('cf:panes', DEFAULT_PANES, fixPanes);
+  const [watch, setWatch] = useLocal('cf:watch', DEFAULT_WATCH, (w) => [...new Set(w.map(normId))]);
+  const [drawings, setDrawings] = useLocal('cf:drawings:v2', {}, (d) =>
+    Object.fromEntries(Object.entries(d).map(([k, v]) => [normId(k), v]))
+  );
+  const [settings, setSettings] = useLocal('cf:settings', { scheme: 'mint', grid: true, syncTf: false, tz: 'local', sources: {} });
+  const [trades, setTrades] = useLocal('cf:trades', { open: [], closed: [] }, (t) => ({
+    open: (t.open || []).map((o) => ({ ...o, symbol: normId(o.symbol) })),
+    closed: (t.closed || []).map((o) => ({ ...o, symbol: normId(o.symbol) })),
+  }));
   const [notes, setNotes] = useLocal('cf:notes', '');
-  const [saved, setSaved] = useLocal('cf:saved', []);
+  const [saved, setSaved] = useLocal('cf:saved', [], (l) => l.map((x) => ({ ...x, panes: fixPanes(x.panes || []) })));
+  const sources = settings.sources || {};
 
   // session state
   const [activeIdx, setActiveIdx] = useState(0);
@@ -81,23 +90,8 @@ export default function Page() {
     let dead = false;
     const syms = symKey.split(',').filter(Boolean);
     const go = async () => {
-      let list = null;
-      try {
-        const r = await fetch(`${API}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(syms))}`);
-        const j = await r.json();
-        if (Array.isArray(j)) list = j;
-      } catch {}
-      if (!list) {
-        const all = await Promise.all(
-          syms.map((s) =>
-            fetch(`${API}/ticker/24hr?symbol=${s}`)
-              .then((r) => (r.ok ? r.json() : null))
-              .catch(() => null)
-          )
-        );
-        list = all.filter(Boolean);
-      }
-      if (!dead) setTicks(Object.fromEntries(list.map((t) => [t.symbol, t])));
+      const t = await fetchTickers(syms);
+      if (!dead) setTicks((old) => ({ ...old, ...t }));
     };
     go();
     const id = setInterval(go, 10000);
@@ -156,18 +150,6 @@ export default function Page() {
     else enterFs(target);
   };
 
-  const validate = async (raw) => {
-    const s = String(raw).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!s) return null;
-    for (const cand of [s, `${s}USDT`]) {
-      try {
-        const r = await fetch(`${API}/ticker/price?symbol=${cand}`);
-        if (r.ok) return cand;
-      } catch {}
-    }
-    return null;
-  };
-
   // pane helpers
   const updatePane = (i, patch) => setPanes((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const setSymbol = (sym) => updatePane(ai, { symbol: sym });
@@ -203,7 +185,7 @@ export default function Page() {
       if (!b) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
-      a.download = `${ap.symbol}-${ap.interval}.png`;
+      a.download = `${ap.symbol.replace(/[^A-Za-z0-9=^-]+/g, '_')}-${ap.interval}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
@@ -235,7 +217,7 @@ export default function Page() {
 
   // paper trading
   const priceOf = (sym) => {
-    const p = prices[sym] ?? Number(ticks[sym]?.lastPrice);
+    const p = prices[sym] ?? Number(ticks[sym]?.last);
     return isFinite(p) ? p : NaN;
   };
   const unreal = trades.open.reduce((a, p) => {
@@ -298,8 +280,7 @@ export default function Page() {
         <div className="main">
           <Toolbar
             pane={ap}
-            watch={watch}
-            validate={validate}
+            sources={sources}
             onSymbol={setSymbol}
             onInterval={(tf) => setIntervalFor(ai, tf)}
             onType={changeType}
@@ -336,8 +317,7 @@ export default function Page() {
                 pane={p}
                 active={i === ai}
                 onActivate={() => setActiveIdx(i)}
-                watch={watch}
-                validate={validate}
+                sources={sources}
                 onSymbol={(sym) => updatePane(i, { symbol: sym })}
                 onInterval={(tf) => setIntervalFor(i, tf)}
                 tool={tool}
@@ -370,7 +350,7 @@ export default function Page() {
           prices={prices}
           symbol={ap.symbol}
           onPick={setSymbol}
-          validate={validate}
+          sources={sources}
           theme={scheme}
         />
       </div>

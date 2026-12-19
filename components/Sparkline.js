@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { API } from '../lib/constants';
+import { providerOf } from '../lib/symbols';
 
 export default function Sparkline({ symbol, color }) {
   const [pts, setPts] = useState([]);
@@ -8,12 +8,14 @@ export default function Sparkline({ symbol, color }) {
   useEffect(() => {
     let dead = false;
     setPts([]);
-    fetch(`${API}/klines?symbol=${symbol}&interval=1h&limit=48`)
-      .then((r) => r.json())
-      .then((k) => {
-        if (!dead && Array.isArray(k)) setPts(k.map((x) => +x[4]));
-      })
-      .catch(() => {});
+    const { p, native } = providerOf(symbol);
+    if (p) {
+      p.candles(native, '1h', 48)
+        .then((k) => {
+          if (!dead) setPts(k.map((x) => x.close));
+        })
+        .catch(() => {});
+    }
     return () => {
       dead = true;
     };
@@ -28,7 +30,7 @@ export default function Sparkline({ symbol, color }) {
   const span = max - min || 1;
   const xy = pts.map((p, i) => [(i / (pts.length - 1)) * w, h - 6 - ((p - min) / span) * (h - 12)]);
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const id = `sg-${symbol}`;
+  const id = `sg-${symbol.replace(/[^A-Za-z0-9]/g, '')}`;
 
   return (
     <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">

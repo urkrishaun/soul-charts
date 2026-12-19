@@ -6,15 +6,19 @@ import SymbolPicker from './SymbolPicker';
 import SymbolBadge from './SymbolBadge';
 import Chart from './Chart';
 import { TFS } from '../lib/constants';
+import { describe } from '../lib/symbols';
+import { PROVIDERS } from '../lib/providers';
 import { fmt, fmtPct } from '../lib/format';
 
 const ChartPane = forwardRef(function ChartPane(props, ref) {
   const {
-    index, pane, active, onActivate, watch, validate, onSymbol, onInterval,
+    index, pane, active, onActivate, sources, onSymbol, onInterval,
     tool, setTool, magnet, locked, items, onAdd, theme, grid, tz, limit, onPrice, onStatus,
     onMaximize, isMax, pseudo,
   } = props;
 
+  const meta = describe(pane.symbol);
+  const prov = PROVIDERS[meta.prov];
   const [hover, setHover] = useState(null);
   const [bar, setBar] = useState(null);
 
@@ -37,12 +41,17 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
             trigger={() => (
               <button className="chip">
                 <SymbolBadge symbol={pane.symbol} size={24} />
-                <b>{pane.symbol}</b>
+                <b>{meta.display}</b>
+                {prov && (
+                  <span className="src-tag" style={{ color: prov.color, background: `${prov.color}22` }}>
+                    {prov.short}
+                  </span>
+                )}
                 <ChevronDown size={14} />
               </button>
             )}
           >
-            {(close) => <SymbolPicker watch={watch} validate={validate} onPick={onSymbol} close={close} />}
+            {(close) => <SymbolPicker sources={sources} onPick={onSymbol} close={close} />}
           </Popover>
           <Popover
             trigger={() => (

@@ -1,6 +1,7 @@
 'use client';
 import { X } from 'lucide-react';
 import { SCHEMES } from '../lib/constants';
+import { PROVIDER_LIST } from '../lib/providers';
 
 export default function SettingsModal({ settings, setSettings, onClose, onReset }) {
   return (
@@ -26,6 +27,28 @@ export default function SettingsModal({ settings, setSettings, onClose, onReset 
                 <i style={{ background: s.down }} />
                 {s.label}
               </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="set-row stack">
+          <span>Data sources</span>
+          <div className="set-sources">
+            {PROVIDER_LIST.map((p) => (
+              <label key={p.id}>
+                <input
+                  type="checkbox"
+                  checked={(settings.sources || {})[p.id] !== false}
+                  onChange={(e) => setSettings({ ...settings, sources: { ...(settings.sources || {}), [p.id]: e.target.checked } })}
+                />
+                <span>
+                  {p.name}
+                  <small>
+                    {p.classes.join(' · ')}
+                    {p.needsServer ? ' · via your server' : ' · direct from browser'}
+                  </small>
+                </span>
+              </label>
             ))}
           </div>
         </div>
@@ -56,7 +79,7 @@ export default function SettingsModal({ settings, setSettings, onClose, onReset 
         </div>
         <p className="about">
           Charts powered by TradingView Lightweight Charts™ (Apache-2.0). Coin logos from the open-source
-          cryptocurrency-icons set (CC0).
+          cryptocurrency-icons set (CC0); flags from flagcdn.com. Market data belongs to its providers and may be delayed.
         </p>
       </div>
     </div>
