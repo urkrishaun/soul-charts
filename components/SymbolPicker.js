@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X, ChevronDown } from 'lucide-react';
 import SymbolBadge from './SymbolBadge';
 import { PROVIDERS, PROVIDER_LIST } from '../lib/providers';
-import { CLASS_LABEL, describe, loadCatalog, searchRemote } from '../lib/symbols';
-import { POPULAR } from '../lib/constants';
+import { describe, loadCatalog, searchRemote } from '../lib/symbols';
+import { NAMES, POPULAR } from '../lib/constants';
 
-const CLASSES = [['all', 'All'], ['crypto', 'Crypto'], ['forex', 'Forex'], ['index', 'Indices'], ['commodity', 'Commodities']];
+const CLASSES = [['all', 'All'], ['forex', 'Forex'], ['crypto', 'Crypto'], ['commodity', 'Commodities'], ['index', 'Indices']];
+const CLASS_NAME = { crypto: 'Crypto', forex: 'Forex', index: 'Indices', commodity: 'Commodity', other: 'Other' };
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const QUOTE_PREF = { USDT: 0, USD: 1, USDC: 2, EUR: 3, BTC: 4 };
 
@@ -23,14 +24,19 @@ function rank(e, key) {
   return -1;
 }
 
-export default function SymbolPicker({ sources = {}, onPick, close }) {
+const descOf = (e) => (e.cls === 'crypto' ? `${NAMES[e.base] || e.base} / ${e.quote}` : e.name && e.name !== e.display ? e.name : '');
+
+// Centre-screen symbol search: blurred backdrop, glass panel, filters, keyboard navigation.
+export default function SymbolPicker({ sources = {}, onPick, onClose }) {
   const [q, setQ] = useState('');
   const [cls, setCls] = useState('all');
   const [src, setSrc] = useState('all');
   const [cats, setCats] = useState({});
   const [remote, setRemote] = useState([]);
   const [shown, setShown] = useState(80);
+  const [active, setActive] = useState(0);
   const started = useRef(new Set());
+  const listRef = useRef(null);
 
   const provs = PROVIDER_LIST.filter((p) => sources[p.id] !== false);
 
@@ -49,6 +55,17 @@ export default function SymbolPicker({ sources = {}, onPick, close }) {
     };
   }, []);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
+
   // anything not in a built-in catalog (any forex pair, index or future) is found through Yahoo search
   useEffect(() => {
     setRemote([]);
@@ -62,7 +79,10 @@ export default function SymbolPicker({ sources = {}, onPick, close }) {
     };
   }, [q, src, cls]);
 
-  useEffect(() => setShown(80), [q, cls, src]);
+  useEffect(() => {
+    setShown(80);
+    setActive(0);
+  }, [q, cls, src]);
 
   const key = norm(q);
   const list = useMemo(() => {
@@ -88,83 +108,118 @@ export default function SymbolPicker({ sources = {}, onPick, close }) {
     return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].display.length - b[2].display.length).map((x) => x[2]);
   }, [cats, remote, key, cls, src, sources]);
 
+  useEffect(() => {
+    const el = listRef.current && listRef.current.querySelector(`[data-i="${active}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
   const pick = (e) => {
     onPick(e.id);
-    if (close) close();
+    onClose();
+  };
+
+  const onKeyDown = (e) => {
+    const last = Math.min(list.length, shown) - 1;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, last));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (list[active]) pick(list[active]);
+    }
+  };
+
+  const onScroll = (e) => {
+    const t = e.currentTarget;
+    if (t.scrollTop + t.clientHeight > t.scrollHeight - 240) setShown((n) => (n < list.length ? n + 100 : n));
   };
 
   const problems = provs.filter((p) => cats[p.id] && cats[p.id].status === 'error' && (src === 'all' || src === p.id));
   const loading = provs.some((p) => (!cats[p.id] || cats[p.id].status === 'loading') && (src === 'all' || src === p.id));
 
   return (
-    <div className="picker wide">
-      <form
-        className="picker-search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (list[0]) pick(list[0]);
-        }}
-      >
-        <Search size={15} />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search BTC, EURUSD, gold, S&P 500, USDLKR…" />
-      </form>
-
-      <div className="pk-chips">
-        {CLASSES.map(([v, l]) => (
-          <button key={v} className={`pk-chip ${cls === v ? 'on' : ''}`} onClick={() => setCls(v)}>
-            {l}
+    <div
+      className="ss-back"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="ss-panel" role="dialog" aria-label="Symbol search">
+        <div className="ss-head">
+          <Search size={18} className="ss-mag" />
+          <input
+            autoFocus
+            className="ss-input"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="Search (e.g. BTCUSDT, EURUSD, XAUUSD, US30)…"
+            spellCheck={false}
+            autoComplete="off"
+          />
+          <label className="ss-select">
+            <select value={src} onChange={(e) => setSrc(e.target.value)}>
+              <option value="all">All exchanges</option>
+              {provs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.short}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <button className="ss-x" title="Close (Esc)" onClick={onClose}>
+            <X size={18} />
           </button>
-        ))}
-      </div>
-      <div className="pk-chips">
-        <button className={`pk-chip ${src === 'all' ? 'on' : ''}`} onClick={() => setSrc('all')}>
-          All sources
-        </button>
-        {provs.map((p) => {
-          const c = cats[p.id];
-          return (
-            <button
-              key={p.id}
-              className={`pk-chip ${src === p.id ? 'on' : ''} ${c && c.status === 'error' ? 'err' : ''}`}
-              title={c && c.status === 'error' ? c.error : p.name}
-              onClick={() => setSrc(p.id)}
-            >
-              <i className="dotc" style={{ background: p.color }} />
-              {p.short}
-            </button>
-          );
-        })}
-      </div>
-
-      {problems.map((p) => (
-        <div key={p.id} className="picker-err">
-          {p.short}: {p.setup && /configured|OANDA/i.test(cats[p.id].error) ? p.setup : cats[p.id].error}
         </div>
-      ))}
 
-      <div className="picker-list tall">
-        {list.slice(0, shown).map((e) => (
-          <button key={e.id} className="picker-row" onClick={() => pick(e)}>
-            <SymbolBadge symbol={e.id} size={26} />
-            <span className="txt">
-              <b>{e.display}</b>
-              <span className="nm">{e.name && e.name !== e.display ? e.name : CLASS_LABEL[e.cls] || ''}</span>
-            </span>
-            <span className="tags">
-              <em>{CLASS_LABEL[e.cls] || ''}</em>
-              <span className="src-pill" style={{ color: PROVIDERS[e.prov].color, background: `${PROVIDERS[e.prov].color}22` }}>
-                {PROVIDERS[e.prov].short}
-              </span>
-            </span>
-          </button>
+        <div className="ss-pills">
+          {CLASSES.map(([v, l]) => (
+            <button key={v} className={`ss-pill ${cls === v ? 'on' : ''}`} onClick={() => setCls(v)}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        {problems.map((p) => (
+          <div key={p.id} className="ss-warn">
+            <b>{p.short}</b> {p.setup && /configured|OANDA/i.test(cats[p.id].error) ? p.setup : cats[p.id].error}
+          </div>
         ))}
-        {list.length > shown && (
-          <button className="picker-more" onClick={() => setShown((n) => n + 100)}>
-            Show more ({list.length - shown} left)
-          </button>
-        )}
-        {!list.length && <div className="muted pad">{loading ? 'Loading symbols…' : key ? `No match for “${q}”` : 'Nothing to show'}</div>}
-        {!!list.length && loading && <div className="muted pad">Still loading more sources…</div>}
+
+        <div className="ss-list" ref={listRef} onScroll={onScroll}>
+          {list.slice(0, shown).map((e, i) => {
+            const pv = PROVIDERS[e.prov];
+            return (
+              <button
+                key={e.id}
+                data-i={i}
+                className={`ss-row ${i === active ? 'on' : ''}`}
+                onClick={() => pick(e)}
+                onMouseMove={() => i !== active && setActive(i)}
+              >
+                <SymbolBadge symbol={e.id} size={30} />
+                <b className="ss-sym">{e.display}</b>
+                <span className="ss-desc">{descOf(e)}</span>
+                <span className="ss-cls">{CLASS_NAME[e.cls] || ''}</span>
+                <span className="ss-src">
+                  {pv.short}
+                  <i style={{ background: pv.color }}>{pv.short.slice(0, 1)}</i>
+                </span>
+              </button>
+            );
+          })}
+          {!list.length && <div className="ss-empty">{loading ? 'Loading symbols…' : key ? `No match for “${q}”` : 'Nothing to show'}</div>}
+          {!!list.length && loading && <div className="ss-empty">Still loading more sources…</div>}
+        </div>
+
+        <div className="ss-foot">
+          <span>↑ ↓ navigate · Enter select · Esc close</span>
+          <span>{list.length.toLocaleString()} symbols</span>
+        </div>
       </div>
     </div>
   );

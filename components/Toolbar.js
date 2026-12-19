@@ -4,7 +4,7 @@ import {
   LayoutGrid, Undo2, Redo2, PanelRight, Camera, Maximize2, Minimize2, Save, X,
 } from 'lucide-react';
 import Popover from './Popover';
-import SymbolPicker from './SymbolPicker';
+import SymbolSearch from './SymbolSearch';
 import SymbolBadge from './SymbolBadge';
 import IndicatorsMenu from './IndicatorsMenu';
 import LayoutMenu from './LayoutMenu';
@@ -27,9 +27,11 @@ export default function Toolbar(props) {
 
   return (
     <div className="toolbar">
-      <Popover
-        trigger={() => (
-          <button className="tb-btn wide">
+      <SymbolSearch
+            sources={sources}
+            onPick={onSymbol}
+            trigger={(open) => (
+              <button className="tb-btn wide" onClick={open}>
             <Search size={16} />
             <SymbolBadge symbol={pane.symbol} size={20} />
             <b>{meta.display}</b>
@@ -40,10 +42,8 @@ export default function Toolbar(props) {
             )}
             <ChevronDown size={14} />
           </button>
-        )}
-      >
-        {(close) => <SymbolPicker sources={sources} onPick={onSymbol} close={close} />}
-      </Popover>
+            )}
+          />
 
       <Popover
         trigger={() => (

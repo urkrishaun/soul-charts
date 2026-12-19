@@ -2,7 +2,7 @@
 import { forwardRef, useState } from 'react';
 import { ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import Popover from './Popover';
-import SymbolPicker from './SymbolPicker';
+import SymbolSearch from './SymbolSearch';
 import SymbolBadge from './SymbolBadge';
 import Chart from './Chart';
 import { TFS } from '../lib/constants';
@@ -37,9 +37,11 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
     >
       <div className="pane-top">
         <div className="pane-chips">
-          <Popover
-            trigger={() => (
-              <button className="chip">
+          <SymbolSearch
+            sources={sources}
+            onPick={onSymbol}
+            trigger={(open) => (
+              <button className="chip" onClick={open}>
                 <SymbolBadge symbol={pane.symbol} size={24} />
                 <b>{meta.display}</b>
                 {prov && (
@@ -50,9 +52,7 @@ const ChartPane = forwardRef(function ChartPane(props, ref) {
                 <ChevronDown size={14} />
               </button>
             )}
-          >
-            {(close) => <SymbolPicker sources={sources} onPick={onSymbol} close={close} />}
-          </Popover>
+          />
           <Popover
             trigger={() => (
               <button className="chip">

@@ -1,7 +1,6 @@
 'use client';
 import { Plus, X } from 'lucide-react';
-import Popover from './Popover';
-import SymbolPicker from './SymbolPicker';
+import SymbolSearch from './SymbolSearch';
 import SymbolBadge from './SymbolBadge';
 import Sparkline from './Sparkline';
 import { NAMES } from '../lib/constants';
@@ -32,22 +31,15 @@ export default function RightPanel({ open, onClose, watch, setWatch, ticks, pric
           <div className="card-head">
             <span>Watchlist</span>
             <div className="card-actions">
-              <Popover
-                align="right"
-                trigger={() => (
-                  <button className="icon-btn" title="Add symbol">
+              <SymbolSearch
+                sources={sources}
+                onPick={(s) => setWatch((w) => (w.includes(s) ? w : [...w, s]))}
+                trigger={(open) => (
+                  <button className="icon-btn" title="Add symbol" onClick={open}>
                     <Plus size={16} />
                   </button>
                 )}
-              >
-                {(close) => (
-                  <SymbolPicker
-                    sources={sources}
-                    onPick={(s) => setWatch((w) => (w.includes(s) ? w : [...w, s]))}
-                    close={close}
-                  />
-                )}
-              </Popover>
+              />
               <button className="icon-btn sheet-close" title="Close" onClick={onClose}>
                 <X size={16} />
               </button>
